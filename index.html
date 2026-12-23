@@ -1,0 +1,342 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>叠叠消小游戏</title>
+<style>
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;padding:0}
+  body{
+    font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;
+    background:linear-gradient(180deg,#7ec850 0%,#4e9b47 55%,#35703a 100%);
+    min-height:100vh;color:#fff;user-select:none;-webkit-user-select:none;
+  }
+  #app{max-width:480px;margin:0 auto;padding:10px 10px 18px}
+  h1{margin:4px 0 2px;text-align:center;font-size:26px;letter-spacing:2px;text-shadow:0 2px 4px rgba(0,0,0,.3)}
+  .sub{text-align:center;font-size:13px;opacity:.9;margin-bottom:8px}
+  .bar{display:flex;gap:8px;justify-content:center;align-items:center;flex-wrap:wrap;margin-bottom:8px}
+  button{
+    font-family:inherit;font-size:15px;border:none;border-radius:999px;cursor:pointer;
+    padding:8px 16px;background:#fff;color:#2f6b33;font-weight:700;
+    box-shadow:0 3px 0 rgba(0,0,0,.25);
+  }
+  button:active{transform:translateY(2px);box-shadow:0 1px 0 rgba(0,0,0,.25)}
+  button.on{background:#ffd94d;color:#7a5200}
+  button:disabled{opacity:.45;cursor:not-allowed}
+  .info{font-size:14px;background:rgba(0,0,0,.22);border-radius:999px;padding:7px 14px}
+  #boardWrap{
+    position:relative;background:rgba(255,255,255,.14);border-radius:16px;
+    box-shadow:inset 0 0 0 2px rgba(255,255,255,.25);margin:0 auto;
+  }
+  .tile{
+    position:absolute;display:flex;align-items:center;justify-content:center;
+    background:linear-gradient(180deg,#ffffff,#eef6e6);
+    border:2px solid #9db98a;border-radius:18%;
+    box-shadow:0 3px 5px rgba(0,0,0,.35);
+    cursor:pointer;transition:transform .08s;
+  }
+  .tile:active{transform:scale(.92)}
+  .tile.covered{
+    background:linear-gradient(180deg,#b9c2b2,#93a48c);
+    border-color:#75876d;filter:grayscale(.85) brightness(.72);
+    cursor:not-allowed;box-shadow:0 1px 3px rgba(0,0,0,.3);
+  }
+  .tools{display:flex;gap:8px;justify-content:center;margin:12px 0 8px;flex-wrap:wrap}
+  .tools button{background:#fff7d6;color:#7a5200}
+  .label{text-align:center;font-size:13px;opacity:.92;margin:6px 0 4px}
+  #temp{display:flex;gap:6px;justify-content:center;min-height:52px}
+  #tray{
+    display:flex;gap:6px;justify-content:center;margin-top:4px;
+    background:rgba(0,0,0,.28);border-radius:14px;padding:8px 6px;
+  }
+  .slot{
+    width:13.2%;max-width:56px;aspect-ratio:1/1;border-radius:18%;
+    background:rgba(255,255,255,.16);border:2px dashed rgba(255,255,255,.45);
+    display:flex;align-items:center;justify-content:center;font-size:30px;
+  }
+  .slot.full{background:linear-gradient(180deg,#ffffff,#eef6e6);border:2px solid #9db98a}
+  .slot.tempFull{background:linear-gradient(180deg,#fff7d6,#ffe9a8);border:2px solid #d9b64a;cursor:pointer}
+  #overlay{
+    position:fixed;inset:0;background:rgba(0,0,0,.55);display:none;
+    align-items:center;justify-content:center;z-index:99;padding:20px;
+  }
+  #overlay.show{display:flex}
+  .panel{background:#fff;color:#333;border-radius:20px;padding:28px 24px;text-align:center;max-width:320px;width:100%}
+  .panel .big{font-size:44px}
+  .panel h2{margin:8px 0 6px;font-size:24px}
+  .panel p{margin:0 0 18px;color:#666;font-size:15px}
+  .panel button{background:#ffd94d;color:#7a5200;font-size:17px;padding:12px 28px}
+</style>
+</head>
+<body>
+<div id="app">
+  <h1>🐑 叠叠消</h1>
+  <div class="sub">点没被压住的牌进槽，凑齐 3 个一样的消除，槽满就输</div>
+  <div class="bar">
+    <button id="lv1">第一关 · 简单</button>
+    <button id="lv2">第二关 · 地狱</button>
+    <span class="info" id="remain"></span>
+    <button id="restart">重开</button>
+  </div>
+  <div id="boardWrap"></div>
+  <div class="tools">
+    <button id="toolMove">移出 3 张</button>
+    <button id="toolUndo">撤销一步</button>
+    <button id="toolShuffle">洗牌</button>
+  </div>
+  <div class="label">暂存区（点牌放回槽里）</div>
+  <div id="temp"></div>
+  <div class="label">槽位（7 格）</div>
+  <div id="tray"></div>
+</div>
+<div id="overlay">
+  <div class="panel">
+    <div class="big" id="ovIcon">🎉</div>
+    <h2 id="ovTitle"></h2>
+    <p id="ovText"></p>
+    <button id="ovBtn"></button>
+  </div>
+</div>
+
+<script>
+"use strict";
+// 14 种图案
+var TYPES = ["🐑","🦴","🐾","⭐","🍎","🌸","🍀","🔔","🎈","🧁","🐱","🐶","🍓","🌙"];
+var LEVELS = {
+  1: { cols: 4, rows: 3, layers: 3, typeCount: 6,  perType: 6 },  // 4*3*3=36 张
+  2: { cols: 7, rows: 3, layers: 6, typeCount: 14, perType: 9 }   // 7*3*6=126 张
+};
+
+var state = null;
+var history = [];
+
+function shuffleArr(a) {
+  for (var i = a.length - 1; i > 0; i--) {
+    var j = Math.floor(Math.random() * (i + 1));
+    var t = a[i]; a[i] = a[j]; a[j] = t;
+  }
+  return a;
+}
+
+function newGame(level) {
+  var cfg = LEVELS[level];
+  // 每种图案数量为 3 的倍数
+  var pool = [];
+  for (var t = 0; t < cfg.typeCount; t++)
+    for (var k = 0; k < cfg.perType; k++) pool.push(t);
+  shuffleArr(pool);
+  var tiles = [], id = 0;
+  for (var layer = 0; layer < cfg.layers; layer++)
+    for (var row = 0; row < cfg.rows; row++)
+      for (var col = 0; col < cfg.cols; col++)
+        tiles.push({ id: id, type: pool[id], col: col, row: row, layer: layer, removed: false }), id++;
+  state = {
+    level: level, tiles: tiles, tray: [], temp: [],
+    tools: { move: 1, shuffle: 1 }, over: false
+  };
+  history = [];
+  hideOverlay();
+  render();
+}
+
+function snapshot() {
+  history.push(JSON.stringify({
+    tiles: state.tiles, tray: state.tray, temp: state.temp,
+    tools: state.tools, over: state.over
+  }));
+  if (history.length > 300) history.shift();
+}
+
+function tileRect(tile, size) {
+  return {
+    x: 10 + tile.col * size * 0.98 + (tile.layer % 2) * size * 0.49,
+    y: 10 + tile.row * size * 1.02 + (tile.layer % 3) * size * 0.34
+  };
+}
+
+function isCovered(tile, size) {
+  var a = tileRect(tile, size);
+  for (var i = 0; i < state.tiles.length; i++) {
+    var o = state.tiles[i];
+    if (o.removed || o.layer <= tile.layer) continue;
+    var b = tileRect(o, size);
+    var ox = Math.min(a.x + size, b.x + size) - Math.max(a.x, b.x);
+    var oy = Math.min(a.y + size, b.y + size) - Math.max(a.y, b.y);
+    if (ox > size * 0.15 && oy > size * 0.15) return true;
+  }
+  return false;
+}
+
+function resolveMatches() {
+  var changed = true, matched = false;
+  while (changed) {
+    changed = false;
+    var counts = {};
+    state.tray.forEach(function (e) { counts[e.type] = (counts[e.type] || 0) + 1; });
+    for (var t in counts) {
+      if (counts[t] >= 3) {
+        var need = 3;
+        state.tray = state.tray.filter(function (e) {
+          if (e.type === Number(t) && need > 0) { need--; return false; }
+          return true;
+        });
+        changed = true; matched = true;
+      }
+    }
+  }
+  if (matched && navigator.vibrate) navigator.vibrate(30);
+}
+
+function checkEnd() {
+  var left = state.tiles.some(function (t) { return !t.removed; });
+  if (!left && state.tray.length === 0 && state.temp.length === 0) {
+    state.over = true;
+    if (state.level === 1) showOverlay("🎉", "第一关过了！", "热身结束，第二关 126 张等着你。", "挑战第二关", function () { newGame(2); });
+    else showOverlay("🏆", "第二关也过了！", "126 张全清，你是真有点东西。", "再来一局", function () { newGame(2); });
+    return;
+  }
+  if (state.tray.length >= 7) {
+    state.over = true;
+    showOverlay("😵", "槽满了", "7 格全占满，这局输了。下次记得留着移出道具救命。", "重开本关", function () { newGame(state.level); });
+  }
+}
+
+function pickTile(tile, size) {
+  if (state.over || tile.removed || isCovered(tile, size)) return;
+  snapshot();
+  tile.removed = true;
+  state.tray.push({ id: tile.id, type: tile.type });
+  resolveMatches();
+  checkEnd();
+  render();
+}
+
+function render() {
+  var cfg = LEVELS[state.level];
+  var wrap = document.getElementById("boardWrap");
+  var boardW = Math.min(document.getElementById("app").clientWidth, 480);
+  var size = (boardW - 20) / (cfg.cols + 0.6);
+  var boardH = 20 + (cfg.rows - 1) * size * 1.02 + 2 * size * 0.34 + size;
+  wrap.style.width = boardW + "px";
+  wrap.style.height = boardH + "px";
+  wrap.innerHTML = "";
+
+  var sorted = state.tiles.slice().sort(function (a, b) { return a.layer - b.layer; });
+  sorted.forEach(function (tile) {
+    if (tile.removed) return;
+    var covered = isCovered(tile, size);
+    var r = tileRect(tile, size);
+    var el = document.createElement("div");
+    el.className = "tile" + (covered ? " covered" : "");
+    el.textContent = TYPES[tile.type];
+    el.style.left = r.x + "px";
+    el.style.top = r.y + "px";
+    el.style.width = size + "px";
+    el.style.height = size + "px";
+    el.style.fontSize = Math.floor(size * 0.55) + "px";
+    el.style.zIndex = tile.layer + 1;
+    el.addEventListener("pointerdown", function (e) {
+      e.preventDefault();
+      pickTile(tile, size);
+    });
+    wrap.appendChild(el);
+  });
+
+  var left = state.tiles.filter(function (t) { return !t.removed; }).length;
+  document.getElementById("remain").textContent = "剩余 " + left + " 张";
+  document.getElementById("lv1").className = state.level === 1 ? "on" : "";
+  document.getElementById("lv2").className = state.level === 2 ? "on" : "";
+
+  var tray = document.getElementById("tray");
+  tray.innerHTML = "";
+  for (var i = 0; i < 7; i++) {
+    var s = document.createElement("div");
+    s.className = "slot" + (state.tray[i] ? " full" : "");
+    s.textContent = state.tray[i] ? TYPES[state.tray[i].type] : "";
+    tray.appendChild(s);
+  }
+
+  var temp = document.getElementById("temp");
+  temp.innerHTML = "";
+  for (var j = 0; j < 3; j++) {
+    (function (idx) {
+      var s = document.createElement("div");
+      var entry = state.temp[idx];
+      s.className = "slot" + (entry ? " tempFull" : "");
+      s.textContent = entry ? TYPES[entry.type] : "";
+      if (entry) s.addEventListener("pointerdown", function (e) {
+        e.preventDefault();
+        if (state.over || state.tray.length >= 7) return;
+        snapshot();
+        state.temp.splice(idx, 1);
+        state.tray.push(entry);
+        resolveMatches();
+        checkEnd();
+        render();
+      });
+      temp.appendChild(s);
+    })(j);
+  }
+
+  document.getElementById("toolMove").textContent = "移出 3 张（" + state.tools.move + "）";
+  document.getElementById("toolMove").disabled =
+    state.tools.move <= 0 || state.tray.length === 0 || state.temp.length > 0;
+  document.getElementById("toolShuffle").textContent = "洗牌（" + state.tools.shuffle + "）";
+  document.getElementById("toolShuffle").disabled = state.tools.shuffle <= 0;
+  document.getElementById("toolUndo").disabled = history.length === 0;
+}
+
+var overlayAction = null;
+function showOverlay(icon, title, text, btn, action) {
+  document.getElementById("ovIcon").textContent = icon;
+  document.getElementById("ovTitle").textContent = title;
+  document.getElementById("ovText").textContent = text;
+  document.getElementById("ovBtn").textContent = btn;
+  overlayAction = action;
+  document.getElementById("overlay").className = "show";
+}
+function hideOverlay() {
+  document.getElementById("overlay").className = "";
+}
+
+document.getElementById("ovBtn").addEventListener("click", function () {
+  hideOverlay();
+  if (overlayAction) overlayAction();
+});
+document.getElementById("lv1").addEventListener("click", function () { newGame(1); });
+document.getElementById("lv2").addEventListener("click", function () { newGame(2); });
+document.getElementById("restart").addEventListener("click", function () { newGame(state.level); });
+
+document.getElementById("toolMove").addEventListener("click", function () {
+  if (state.tools.move <= 0 || state.tray.length === 0 || state.temp.length > 0) return;
+  snapshot();
+  state.tools.move--;
+  state.temp = state.tray.splice(0, 3);
+  state.over = false;
+  hideOverlay();
+  render();
+});
+document.getElementById("toolUndo").addEventListener("click", function () {
+  if (!history.length) return;
+  var s = JSON.parse(history.pop());
+  state.tiles = s.tiles; state.tray = s.tray; state.temp = s.temp;
+  state.tools = s.tools; state.over = s.over;
+  hideOverlay();
+  render();
+});
+document.getElementById("toolShuffle").addEventListener("click", function () {
+  if (state.tools.shuffle <= 0) return;
+  snapshot();
+  state.tools.shuffle--;
+  var alive = state.tiles.filter(function (t) { return !t.removed; });
+  var types = shuffleArr(alive.map(function (t) { return t.type; }));
+  alive.forEach(function (t, i) { t.type = types[i]; });
+  render();
+});
+
+window.addEventListener("resize", render);
+newGame(1);
+</script>
+</body>
+</html>
