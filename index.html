@@ -236,7 +236,7 @@ function render() {
     el.style.height = size + "px";
     el.style.fontSize = Math.floor(size * 0.55) + "px";
     el.style.zIndex = tile.layer + 1;
-    el.addEventListener("pointerdown", function (e) {
+    el.addEventListener("click", function (e) {
       e.preventDefault();
       pickTile(tile, size);
     });
@@ -265,7 +265,7 @@ function render() {
       var entry = state.temp[idx];
       s.className = "slot" + (entry ? " tempFull" : "");
       s.textContent = entry ? TYPES[entry.type] : "";
-      if (entry) s.addEventListener("pointerdown", function (e) {
+      if (entry) s.addEventListener("click", function (e) {
         e.preventDefault();
         if (state.over || state.tray.length >= 7) return;
         snapshot();
@@ -336,7 +336,7 @@ document.getElementById("toolShuffle").addEventListener("click", function () {
 });
 
 window.addEventListener("resize", render);
-newGame(1);
+if(document.readyState==="loading"){document.addEventListener("DOMContentLoaded",function(){newGame(1);});}else{newGame(1);}
 </script>
 </body>
 </html>
