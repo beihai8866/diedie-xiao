@@ -72,7 +72,7 @@
 <body>
 <div id="app">
   <h1>🐑 叠叠消</h1>
-  <div class="sub">点没被压住的牌进槽，凑齐 3 个一样的消除，槽满就输</div>
+  <div class="sub">点没被压住的牌进槽，凑齐 3 个一样的消除，槽满就输 · 进度会自动保存</div>
   <div class="bar">
     <button id="lv1">第一关 · 简单</button>
     <button id="lv2">第二关 · 地狱</button>
@@ -110,6 +110,48 @@ var LEVELS = {
 
 var state = null;
 var history = [];
+
+// 进度存档：退出保存、回来恢复
+var SAVE_KEY = "diedie_save";
+function saveProgress() {
+  try {
+    if (!state) return;
+    if (state.over) { localStorage.removeItem(SAVE_KEY); return; }
+    localStorage.setItem(SAVE_KEY, JSON.stringify({
+      level: state.level, tiles: state.tiles, tray: state.tray,
+      temp: state.temp, tools: state.tools
+    }));
+  } catch (e) {}
+}
+function clearSave() { try { localStorage.removeItem(SAVE_KEY); } catch (e) {} }
+function restoreOrNew() {
+  try {
+    var s = JSON.parse(localStorage.getItem(SAVE_KEY) || "null");
+    var cfg = s && LEVELS[s.level];
+    if (!cfg || !Array.isArray(s.tiles) || s.tiles.length !== cfg.cols * cfg.rows * cfg.layers ||
+        !Array.isArray(s.tray) || s.tray.length > 7 ||
+        !Array.isArray(s.temp) || s.temp.length > 3 ||
+        !s.tools || typeof s.tools.move !== "number" || typeof s.tools.shuffle !== "number") {
+      newGame(1); return;
+    }
+    var validTile = function (t) {
+      return t && typeof t.type === "number" && t.type >= 0 && t.type < TYPES.length &&
+        typeof t.col === "number" && typeof t.row === "number" && typeof t.layer === "number";
+    };
+    if (!s.tiles.every(validTile) ||
+        !s.tray.every(function (e) { return e && typeof e.type === "number" && e.type >= 0 && e.type < TYPES.length; }) ||
+        !s.temp.every(function (e) { return e && typeof e.type === "number" && e.type >= 0 && e.type < TYPES.length; })) {
+      clearSave(); newGame(1); return;
+    }
+    state = { level: s.level, tiles: s.tiles, tray: s.tray, temp: s.temp,
+              tools: s.tools, over: false };
+    history = [];
+    hideOverlay();
+    render();
+  } catch (e) { clearSave(); newGame(1); }
+}
+window.addEventListener("pagehide", saveProgress);
+document.addEventListener("visibilitychange", function () { if (document.hidden) saveProgress(); });
 
 function shuffleArr(a) {
   for (var i = a.length - 1; i > 0; i--) {
@@ -285,6 +327,7 @@ function render() {
   document.getElementById("toolShuffle").textContent = "洗牌（" + state.tools.shuffle + "）";
   document.getElementById("toolShuffle").disabled = state.tools.shuffle <= 0;
   document.getElementById("toolUndo").disabled = history.length === 0;
+  saveProgress();
 }
 
 var overlayAction = null;
@@ -336,7 +379,7 @@ document.getElementById("toolShuffle").addEventListener("click", function () {
 });
 
 window.addEventListener("resize", render);
-if(document.readyState==="loading"){document.addEventListener("DOMContentLoaded",function(){newGame(1);});}else{newGame(1);}
+if(document.readyState==="loading"){document.addEventListener("DOMContentLoaded",function(){restoreOrNew();});}else{restoreOrNew();}
 </script>
 </body>
 </html>
